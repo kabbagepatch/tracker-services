@@ -12,7 +12,7 @@ bearer = HTTPBearer(auto_error=False)
 logger = logging.getLogger(__name__)
 
 UNVERIFIED_ROUTES = {"POST /users/", "GET /users/me", "PUT /users/me"}
-SECURE_ROUTES = {"POST /users/", "POST /vinyls/", "GET /vinyls/album/{album_id}", "GET /vinyls/release/{release_id}", "GET /vinyls/search"}
+SECURE_ROUTES = {"POST /users/", "POST /vinyls/", "GET /vinyls/album/{master_id}", "GET /vinyls/release/{release_id}", "GET /vinyls/search"}
 ADMIN_ROUTES = {"GET /users/", "GET /users/{uid}", "DELETE /users/{uid}"}
 
 def verify_user(request: Request, token: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> dict:

@@ -2,6 +2,16 @@
 
 Scope: FastAPI + Firebase (Auth + Firestore) + Discogs API backend
 
+### App Check
+Started with a manual implementation of recaptcha, with an endpoint to check the token from the frontend. The endpoint needed no login and called a paid service and was only called when the frontend called it (during signup workflows). Not great.
+
+Replaced it with Firebase App Check. It checks for an AppCheck header on almost every route (except health) and ensures app check tokens are verified.
+
+### Request and Response Models
+Added specific request and response models for each API request, ensuring the data coming in and leaving the API was deliberate, instead of trying to make one or two models flexible by adding default values and whatnot. Additionally, response models now only return data relevant to the frontend, skipping things like discogs IDs, internal flags, etc. Pydantic automatically handles stripping away these fields as long as a return type is specified.
+
+Along with this, I also added a general validation exception handler. Pydantic shows some internals of the app when a request input doesn't match the request model. These implementation details don't need to reach the end user. Now a generic error goes out while the specific input errors are logged in the backend.
+
 ### Rate Limiting
 `slowapi` was put on but turns out, it didn't quite work.
 
@@ -9,7 +19,7 @@ Firstly, Client IP behind Cloud Run would make it so all users share the rate li
 
 Discogs has its own rate limit of 60 requests per minute shared across the entire app.
 
-Added a per-user limit based on the firebase uid. This would remove the need for the app-wide per-IP limit. Added the 10/minute requests to the Discogs-backed routes and 30/minute on some of the heavy read ones.
+Added a per-user limit based on the firebase uid. This would remove the need for the app-wide per-IP limit. Added the 10/minute requests to the Discogs-backed routes and 30/minute on some of the heavy read ones. Additionally, added a shared limiter for discogs endpoints plus create vinyl endpoint so we stay under Discogs' own limit between all users.
 
 Also, turns out the app-wide limit was broken anyway due to new incompatibility between `slowapi` and the latest FastAPI. Something about `slowapi` not being able to scan `app.routes` to get each route. So until that's fixed, the individual decorators are good enough.
 
@@ -49,9 +59,25 @@ Solutions:
 
 **Fix**: Always use the HTTP client's `params`
 
+#### Secret leaks into logs
+
+- A failed settings validation (missing/invalid setting) printed the entire settings input
+- SecretStr hides after validation; before that they are raw
+
+**Fix**: Added `hide_input_in_errors` to the settings config
+
+#### Discogs endpoint shared limits
+
+- Discogs applies a general 60/minute request limit on my API key
+- Discogs Endpoints are shared between users, so multiple can drain the Discogs limits while staying well under their own
+
+**Fix**: Added a `shared_limit` to slowapi's limiter, scoped to the discogs endpoints
+
 ## Important Lessons
 
+- Request and Response models so the users only get the data they need/are allowed to see
 - Input validation and bounds: lengths, ranges, sizes, formats
 - Never build URLs from raw user input directly
 - Server-side fetches need allowlists, size caps, redirect protection, resource limits
 - Rate limit by user ID when possible. Be aware of what the "client IP" could be for deployed apps
+- A general exception handler for input validation errors (pydantic otherwise shows implementation details)

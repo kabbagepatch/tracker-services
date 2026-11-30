@@ -86,6 +86,18 @@ def delete_user(uid: str, user: VerifyUserDep):
     admin_check(user)
 
     logger.info(f"User {uid} delete started by admin {user['uid']}")
+
+    try:
+        auth.delete_user(uid)
+    except auth.UserNotFoundError:
+        logger.warning('User already deleted from firebase')
+    except FirebaseError:
+        message = "Failed to delete user from authentication."
+        logger.exception(message)
+        raise HTTPException(status_code=500, detail=message)
+
+    logger.info(f"User {uid} deleted from authentication. Beginning vinyl data deletion")
+
     batch = db().batch()
     vinyls_doc_ref = db().collection(VINYLS).where(filter=FieldFilter("user_id", "==", uid))
     for vinyl_doc in vinyls_doc_ref.stream():
@@ -97,16 +109,7 @@ def delete_user(uid: str, user: VerifyUserDep):
 
     user_ref = db().collection("users").document(uid)
     batch.delete(user_ref)
-
     batch.commit()
 
     logger.info(f"User {uid} vinyl data deleted successfully")
-
-    try:
-        auth.delete_user(uid)
-    except FirebaseError:
-        message = "Failed to delete user from authentication. Database deletion may have occurred."
-        logger.exception(message)
-        raise HTTPException(status_code=500, detail=message)
-
     logger.info(f"User {uid} delete completed by admin {user['uid']}")

@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from firebase_admin.auth import UserNotFoundError
 from firebase_admin.exceptions import FirebaseError
 
 from dependencies.firebase_auth import verify_app_check, verify_user
@@ -199,13 +200,22 @@ def test_delete_user_same_user(mock_db):
     assert response.json() == { "detail": "Cannot delete your own account" }
     assert mock_db.call_count == 0
 
+@patch("routers.users.auth")
+def test_delete_user_usernotfound(mock_auth, mock_db, mock_collection, mock_admin_check):
+    mock_auth.UserNotFoundError = UserNotFoundError
+    mock_auth.delete_user.side_effect = UserNotFoundError(400, "")
+    response = client.delete("/users/user123")
+
+    assert mock_admin_check.called
+    assert response.status_code == 204
 
 @patch("routers.users.auth")
 def test_delete_user_firebase_error(mock_auth, mock_db, mock_collection, mock_admin_check):
+    mock_auth.UserNotFoundError = UserNotFoundError
     mock_auth.delete_user.side_effect = FirebaseError(400, "")
     response = client.delete("/users/user123")
 
     assert mock_admin_check.called
     assert response.status_code == 500
-    assert response.json() == { "detail": "Failed to delete user from authentication. Database deletion may have occurred." }
+    assert response.json() == { "detail": "Failed to delete user from authentication." }
     mock_auth.delete_user.assert_called_once_with("user123")
