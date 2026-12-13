@@ -1,7 +1,20 @@
 import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 import httpx2 as httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
+from fastapi_cache import FastAPICache
+from fastapi_cache.backends.inmemory import InMemoryBackend
+from fastapi_cache.decorator import cache
 
 from dependencies.config import get_settings
 from dependencies.firebase_auth import VerifyUserDep, verify_app_check
@@ -9,10 +22,17 @@ from dependencies.limiter import limiter
 from dependencies.users import set_discogs_requests
 from schemas.discogs import DiscogsAlbum, DiscogsRelease, DiscogsSearchResult
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    FastAPICache.init(InMemoryBackend(), prefix="fastapi-cache")
+    yield
+
 router = APIRouter(
     prefix="/vinyls",
     tags=["Vinyls"],
-    dependencies=[Depends(verify_app_check)]
+    dependencies=[Depends(verify_app_check)],
+    lifespan=lifespan
 )
 
 logger = logging.getLogger(__name__)
@@ -77,27 +97,32 @@ def get_discogs_album(master_id):
         )
 
 @router.get("/release/{release_id}")
+@cache(expire=60)
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
-def get_release(request: Request, release_id: int, _: VerifyUserDep) -> DiscogsRelease:
+async def get_release(request: Request, release_id: int, _: VerifyUserDep) -> DiscogsRelease:
+    print("Making call to Discogs to release")
     release = get_discogs_release(release_id)
     if not release:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Release not found")
     return release
 
 @router.get("/album/{master_id}")
+@cache(expire=60)
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
-def get_album(request: Request, master_id: int, _: VerifyUserDep) -> DiscogsAlbum:
+async def get_album(request: Request, master_id: int, _: VerifyUserDep) -> DiscogsAlbum:
+    print("Making call to Discogs to album")
     album = get_discogs_album(master_id)
     if not album:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Album not found")
     return album
 
 @router.get("/search")
+@cache(expire=60)
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
-def search_discogs_release(request: Request, user: VerifyUserDep, response: Response, term: str = '') -> list[DiscogsSearchResult]:
+async def search_discogs_release(request: Request, user: VerifyUserDep, response: Response, term: str = '') -> list[DiscogsSearchResult]:
     if len(term) <= 2:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Search term of at least length 3 is required")
 

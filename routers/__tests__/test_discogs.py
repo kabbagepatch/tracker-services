@@ -4,6 +4,8 @@ import httpx2 as httpx
 import pytest
 from fastapi import FastAPI, status
 from fastapi.testclient import TestClient
+from fastapi_cache import FastAPICache
+from fastapi_cache.backends.inmemory import InMemoryBackend
 
 from dependencies.firebase_auth import verify_app_check, verify_user
 from schemas.discogs import DiscogsAlbum, DiscogsRelease, Track
@@ -59,10 +61,12 @@ mock_discogs_album = DiscogsAlbum(
 @pytest.fixture(autouse=True)
 def run_before_each_test():
     limiter.enabled = False
+    FastAPICache.init(InMemoryBackend(), enable=False)
     app.dependency_overrides[verify_user] = lambda: mock_user
     app.dependency_overrides[verify_app_check] = lambda: True
     yield
     app.dependency_overrides.clear()
+    FastAPICache.reset()
     limiter.enabled = True
 
 @pytest.fixture

@@ -8,7 +8,8 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from dependencies.firebase_auth import VerifyUserDep, verify_app_check
 from dependencies.users import admin_check, create_user, get_user_data
 from routers.vinyls import VINYL_PLAYS, VINYLS
-from schemas.users import User, UserInput, UserResponse
+from schemas.users import FullUserResponse, User, UserInput, UserResponse
+from schemas.vinyls import Vinyl, VinylPlay
 
 router = APIRouter(
     prefix="/users",
@@ -71,13 +72,22 @@ def update_me(data: UserInput, user: VerifyUserDep) -> UserResponse:
     return UserResponse.model_validate(user_updates)
 
 @router.get("/{uid}")
-def get_user(uid: str, user: VerifyUserDep) -> UserResponse:
+def get_user(uid: str, user: VerifyUserDep) -> FullUserResponse:
     admin_check(user)
     user_data = get_user_data(uid)
     if not user_data:
         raise HTTPException(status_code=404, detail="User not found")
 
-    return user_data
+    vinyl_docs = db().collection(VINYLS).where(filter=FieldFilter("user_id", "==", uid)).stream()
+    vinyls = [Vinyl.model_validate(doc.to_dict() | { "id": doc.id }) for doc in vinyl_docs]
+    vinyl_play_docs = db().collection(VINYL_PLAYS).where(filter=FieldFilter("user_id", "==", uid)).stream()
+    vinyl_plays = [VinylPlay.model_validate(doc.to_dict() | { "id": doc.id }) for doc in vinyl_play_docs]
+
+    return FullUserResponse(
+        user_data=user_data,
+        vinyls=vinyls,
+        vinyl_plays=vinyl_plays
+    )
 
 @router.delete("/{uid}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(uid: str, user: VerifyUserDep):

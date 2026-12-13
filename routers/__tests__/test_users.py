@@ -153,7 +153,7 @@ def test_update_user_no_email(mock_document):
     assert response.json() == { "detail": "Email is required for updating user profile" }
 
 @patch("routers.users.get_user_data")
-def test_get_user(mock_get_user_data, mock_admin_check):
+def test_get_user(mock_get_user_data, mock_db, mock_admin_check):
     mock_get_user_data.return_value = User(
         uid="user123",
         name="Test User",
@@ -165,10 +165,14 @@ def test_get_user(mock_get_user_data, mock_admin_check):
     assert mock_admin_check.called
     assert response.status_code == 200
     assert response.json() == {
-        "name": "Test User",
-        "email": "testuser@example.com",
-        "vinyl_limit": 1000,
-        "anonymous_discogs_requests_remaining": 20.
+        "user_data": {
+            "name": "Test User",
+            "email": "testuser@example.com",
+            "vinyl_limit": 1000,
+            "anonymous_discogs_requests_remaining": 20,
+        },
+        "vinyls": [],
+        "vinyl_plays": [],
     }
 
 @patch("routers.users.get_user_data")
