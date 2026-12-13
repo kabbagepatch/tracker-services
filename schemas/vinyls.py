@@ -25,10 +25,10 @@ class VinylData(VinylUpdate):
 
 class VinylResponse(VinylData):
     id: str = ''
+    discogs_release_id: int | str | None = None
 
 class Vinyl(VinylResponse):
     user_id: str
-    discogs_release_id: int | str
     discogs_master_id: int | str | None = None
     release_image_url: str = ''
     album_image_url: str | None = None

@@ -43,6 +43,7 @@ mock_vinyl_response = {
     "favorite": False,
     "album_colors": [],
     "id": "",
+    "discogs_release_id": 999,
 }
 mock_discogs_release = DiscogsRelease(
     id=999,
@@ -226,6 +227,7 @@ def test_create_vinyl_full(mock_get_discogs_release, mock_get_discogs_album, moc
         "favorite": False,
         "album_colors": ['#14521a', '#51faa2'],
         "id": "vinyl1111",
+        "discogs_release_id": 999,
     }
     mock_collection.assert_called_once_with(VINYLS)
     mock_document.assert_called_once()

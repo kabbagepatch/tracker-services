@@ -28,6 +28,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     FastAPICache.init(InMemoryBackend(), prefix="fastapi-cache")
     yield
 
+def shared_key(func, namespace="", *, kwargs, **_):
+    return f"{namespace}:{func.__name__}:{kwargs.get('release_id') or kwargs.get('master_id')}"
+
 router = APIRouter(
     prefix="/vinyls",
     tags=["Vinyls"],
@@ -37,12 +40,18 @@ router = APIRouter(
 
 logger = logging.getLogger(__name__)
 
+def discogs_headers():
+    settings = get_settings()
+    headers = {
+        "Authorization": f"Discogs key={settings.discogs_key.get_secret_value()}, secret={settings.discogs_secret.get_secret_value()}",
+        "User-Agent": "RecordCrate/1.0 +https://record-crate.netlify.app/"
+    }
+    return headers
+
 def get_discogs_release(release_id):
     with httpx.Client() as client:
-        settings = get_settings()
-        headers = { "Authorization": f"Discogs key={settings.discogs_key.get_secret_value()}, secret={settings.discogs_secret.get_secret_value()}" }
         try:
-            discogs_response = client.get(f'https://api.discogs.com/releases/{release_id}', headers=headers)
+            discogs_response = client.get(f'https://api.discogs.com/releases/{release_id}', headers=discogs_headers())
             discogs_response.raise_for_status()
         except httpx.HTTPStatusError as e:
             logger.warning(f"Error getting discogs release: {e}")
@@ -74,10 +83,8 @@ def get_discogs_album(master_id):
     if not master_id: return
 
     with httpx.Client() as client:
-        settings = get_settings()
-        headers = { "Authorization": f"Discogs key={settings.discogs_key.get_secret_value()}, secret={settings.discogs_secret.get_secret_value()}" }
         try:
-            discogs_response = client.get(f'https://api.discogs.com/masters/{master_id}', headers=headers)
+            discogs_response = client.get(f'https://api.discogs.com/masters/{master_id}', headers=discogs_headers())
             discogs_response.raise_for_status()
         except httpx.HTTPStatusError as e:
             logger.warning(f"Error getting discogs master: {e}")
@@ -97,7 +104,7 @@ def get_discogs_album(master_id):
         )
 
 @router.get("/release/{release_id}")
-@cache(expire=60)
+@cache(expire=21600, key_builder=shared_key)
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
 async def get_release(request: Request, release_id: int, _: VerifyUserDep) -> DiscogsRelease:
@@ -108,7 +115,7 @@ async def get_release(request: Request, release_id: int, _: VerifyUserDep) -> Di
     return release
 
 @router.get("/album/{master_id}")
-@cache(expire=60)
+@cache(expire=21600, key_builder=shared_key)
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
 async def get_album(request: Request, master_id: int, _: VerifyUserDep) -> DiscogsAlbum:
@@ -119,7 +126,7 @@ async def get_album(request: Request, master_id: int, _: VerifyUserDep) -> Disco
     return album
 
 @router.get("/search")
-@cache(expire=60)
+@cache(expire=21600)
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
 async def search_discogs_release(request: Request, user: VerifyUserDep, response: Response, term: str = '') -> list[DiscogsSearchResult]:
@@ -140,12 +147,10 @@ async def search_discogs_release(request: Request, user: VerifyUserDep, response
         )
 
     with httpx.Client() as client:
-        settings = get_settings()
-        headers = { "Authorization": f"Discogs key={settings.discogs_key.get_secret_value()}, secret={settings.discogs_secret.get_secret_value()}" }
         try:
             discogs_response = client.get(
                 'https://api.discogs.com/database/search',
-                headers=headers,
+                headers=discogs_headers(),
                 params={ "q": term, "type": "release", "format": "Vinyl" }
             )
             discogs_response.raise_for_status()
