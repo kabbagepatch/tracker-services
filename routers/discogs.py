@@ -48,10 +48,18 @@ def discogs_headers():
     }
     return headers
 
+def log_discogs_call(endpoint, response):
+    remaining = response.headers.get("X-Discogs-Ratelimit-Remaining")
+    logger.info(
+        f"Discogs {endpoint}: {response.status_code}, {remaining} remaining",
+        extra={"json_fields": {"discogs_endpoint": endpoint, "status": response.status_code, "remaining": remaining}},
+    )
+
 def get_discogs_release(release_id):
     with httpx.Client() as client:
         try:
             discogs_response = client.get(f'https://api.discogs.com/releases/{release_id}', headers=discogs_headers())
+            log_discogs_call("release", discogs_response)
             discogs_response.raise_for_status()
         except httpx.HTTPStatusError as e:
             logger.warning(f"Error getting discogs release: {e}")
@@ -85,6 +93,7 @@ def get_discogs_album(master_id):
     with httpx.Client() as client:
         try:
             discogs_response = client.get(f'https://api.discogs.com/masters/{master_id}', headers=discogs_headers())
+            log_discogs_call("master", discogs_response)
             discogs_response.raise_for_status()
         except httpx.HTTPStatusError as e:
             logger.warning(f"Error getting discogs master: {e}")
@@ -104,32 +113,30 @@ def get_discogs_album(master_id):
         )
 
 @router.get("/release/{release_id}")
-@cache(expire=21600, key_builder=shared_key)
+@cache(expire=21600, key_builder=shared_key) # pyright: ignore[reportArgumentType]
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
-async def get_release(request: Request, release_id: int, _: VerifyUserDep) -> DiscogsRelease:
-    print("Making call to Discogs to release")
+def get_release(request: Request, release_id: int, _: VerifyUserDep) -> DiscogsRelease:
     release = get_discogs_release(release_id)
     if not release:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Release not found")
     return release
 
 @router.get("/album/{master_id}")
-@cache(expire=21600, key_builder=shared_key)
+@cache(expire=21600, key_builder=shared_key) # pyright: ignore[reportArgumentType]
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
-async def get_album(request: Request, master_id: int, _: VerifyUserDep) -> DiscogsAlbum:
-    print("Making call to Discogs to album")
+def get_album(request: Request, master_id: int, _: VerifyUserDep) -> DiscogsAlbum:
     album = get_discogs_album(master_id)
     if not album:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Album not found")
     return album
 
 @router.get("/search")
-@cache(expire=21600)
+@cache(expire=21600) # pyright: ignore[reportArgumentType]
 @limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
-async def search_discogs_release(request: Request, user: VerifyUserDep, response: Response, term: str = '') -> list[DiscogsSearchResult]:
+def search_discogs_release(request: Request, user: VerifyUserDep, response: Response, term: str = '') -> list[DiscogsSearchResult]:
     if len(term) <= 2:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Search term of at least length 3 is required")
 
@@ -153,6 +160,7 @@ async def search_discogs_release(request: Request, user: VerifyUserDep, response
                 headers=discogs_headers(),
                 params={ "q": term, "type": "release", "format": "Vinyl" }
             )
+            log_discogs_call("search", discogs_response)
             discogs_response.raise_for_status()
         except httpx.HTTPStatusError as e:
             logger.warning(f"Error getting search results: {e}")

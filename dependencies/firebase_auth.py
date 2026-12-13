@@ -20,6 +20,7 @@ def verify_user(request: Request, token: Annotated[HTTPAuthorizationCredentials 
     method = request.scope.get("method")
     is_secure_route = bool(route and f"{method} {route.path}" in SECURE_ROUTES)
     is_admin_route = bool(route and f"{method} {route.path}" in ADMIN_ROUTES)
+
     try:
         if not token:
             raise ValueError("No token")

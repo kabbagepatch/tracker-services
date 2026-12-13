@@ -56,8 +56,9 @@ Solutions:
 - Search term passed in by a user was directly passed to discogs url raw
 - Discogs Release and Album endpoints accept path param strings
 - Someone could pass something like `../releases` or `../database/search?q=x` and get access to other routes
+- Similarly, on the frontend, term was directly injected as a query params. Terms with `&` would break
 
-**Fix**: Always use the HTTP client's `params`
+**Fix**: Always use the HTTP client's or Axios' `params`
 
 #### Secret leaks into logs
 
