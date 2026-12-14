@@ -234,6 +234,27 @@ def test_verify_user_create_user_call(mock_create_user, mock_verify_id_token, mo
 
     mock_create_user.assert_not_called()
 
+@pytest.mark.parametrize("provider, email, vinyl_limit", [
+    ("password", "testuser@example.com", 1000),
+    ("anonymous", "", 10),
+])
+@patch("dependencies.users.db")
+def test_verify_user_repairs_incomplete_guest_upgrade(
+    mock_db, provider, email, vinyl_limit, mock_verify_id_token, mock_token, mock_get_user_data, mock_request
+):
+    mock_verify_id_token.return_value = {**mock_firebase_user, "firebase": {"sign_in_provider": provider}}
+    mock_get_user_data.return_value = User(uid="user123", vinyl_limit=10)
+    mock_update = mock_db.return_value.collection.return_value.document.return_value.update
+
+    result = verify_user(request=mock_request, token=mock_token)
+
+    assert result["user_data"]["email"] == email
+    assert result["user_data"]["vinyl_limit"] == vinyl_limit
+    if provider == "password":
+        mock_update.assert_called_once_with({"email": email, "vinyl_limit": vinyl_limit})
+    else:
+        mock_update.assert_not_called()
+
 @patch("dependencies.firebase_auth.app_check")
 def test_verify_app_check(mock_app_check, mock_request):
     result = verify_app_check(mock_request)

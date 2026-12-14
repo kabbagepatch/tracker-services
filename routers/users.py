@@ -1,11 +1,12 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from firebase_admin import auth, firestore
 from firebase_admin.exceptions import FirebaseError
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from dependencies.firebase_auth import VerifyUserDep, verify_app_check
+from dependencies.limiter import limiter
 from dependencies.users import admin_check, create_user, get_user_data
 from routers.vinyls import VINYL_PLAYS, VINYLS
 from schemas.users import FullUserResponse, User, UserInput, UserResponse
@@ -38,7 +39,8 @@ def sign_up(data: UserInput, user: VerifyUserDep, response: Response):
     return { "message": "User " + user["uid"] + " already exists" }
 
 @router.get("/")
-def list_users(user: VerifyUserDep) -> list[User]:
+@limiter.limit("20/minute")
+def list_users(request: Request, user: VerifyUserDep) -> list[User]:
     admin_check(user)
     users_ref = db().collection("users")
     docs = users_ref.stream()
@@ -72,7 +74,8 @@ def update_me(data: UserInput, user: VerifyUserDep) -> UserResponse:
     return UserResponse.model_validate(user_updates)
 
 @router.get("/{uid}")
-def get_user(uid: str, user: VerifyUserDep) -> FullUserResponse:
+@limiter.limit("20/minute")
+def get_user(request: Request, uid: str, user: VerifyUserDep) -> FullUserResponse:
     admin_check(user)
     user_data = get_user_data(uid)
     if not user_data:

@@ -114,8 +114,8 @@ def get_discogs_album(master_id):
 
 @router.get("/release/{release_id}")
 @cache(expire=21600, key_builder=shared_key) # pyright: ignore[reportArgumentType]
-@limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
+@limiter.limit("10/minute")
 def get_release(request: Request, release_id: int, _: VerifyUserDep) -> DiscogsRelease:
     release = get_discogs_release(release_id)
     if not release:
@@ -124,8 +124,8 @@ def get_release(request: Request, release_id: int, _: VerifyUserDep) -> DiscogsR
 
 @router.get("/album/{master_id}")
 @cache(expire=21600, key_builder=shared_key) # pyright: ignore[reportArgumentType]
-@limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
+@limiter.limit("10/minute")
 def get_album(request: Request, master_id: int, _: VerifyUserDep) -> DiscogsAlbum:
     album = get_discogs_album(master_id)
     if not album:
@@ -134,8 +134,8 @@ def get_album(request: Request, master_id: int, _: VerifyUserDep) -> DiscogsAlbu
 
 @router.get("/search")
 @cache(expire=21600) # pyright: ignore[reportArgumentType]
-@limiter.limit("10/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs")
+@limiter.limit("10/minute")
 def search_discogs_release(request: Request, user: VerifyUserDep, response: Response, term: str = '') -> list[DiscogsSearchResult]:
     if len(term) <= 2:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Search term of at least length 3 is required")

@@ -131,7 +131,7 @@ def mock_snapshot(exists=True, data=None, id="123"):
 def mock_collection_fn(arg):
     collection = MagicMock()
     if arg == VINYL_PLAYS:
-        collection.where.return_value.stream.return_value = [
+        collection.where.return_value.order_by.return_value.limit.return_value.stream.return_value = [
             mock_snapshot(data=mock_vinyl_play.model_dump()),
             mock_snapshot(data=mock_vinyl_play2.model_dump()),
             mock_snapshot(data=mock_vinyl_play3.model_dump()),
@@ -413,7 +413,7 @@ def test_create_vinyl_play_with_data(mock_get_owned_vinyl, mock_collection, mock
 
 def test_get_vinyl_plays(mock_get_owned_vinyl, mock_collection):
     mock_where = mock_collection.return_value.where
-    mock_where.return_value.where.return_value.stream.return_value = [
+    mock_where.return_value.where.return_value.order_by.return_value.limit.return_value.stream.return_value = [
         mock_snapshot(data=mock_vinyl_play.model_dump(), id="play1"),
         mock_snapshot(data=mock_vinyl_play2.model_dump(), id="play2"),
     ]

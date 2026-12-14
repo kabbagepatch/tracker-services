@@ -8,7 +8,7 @@ dependencies = [
     "httpx2~=2.16.0",
     "pydantic-settings~=2.16.1",
     "slowapi~=0.1.10",
-    "pillow~=12.3.0",
+    "pillow~=13.0.0",
     "google-cloud-logging>=3.17.0",
     "fastapi-cache2>=0.2.2",
 ]

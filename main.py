@@ -2,7 +2,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
@@ -15,6 +15,7 @@ from slowapi.util import get_remote_address
 
 from dependencies.config import get_settings
 from firebase import init_firebase
+from middleware.content_length import ContentLengthMiddleware
 from middleware.process_time import ProcessTimeMiddleware
 from routers.discogs import router as discogs_router
 from routers.health import router as health_router
@@ -48,7 +49,7 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler) # pyright: ignore[reportArgumentType]
 
 @app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request, exc: RequestValidationError):
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
     message = "Your request contains invalid data."
     errors = f"Request Validation errors for {request.method} {request.url} by {request.client.host if request.client else 'Unknown host'}:\n"
     for error in exc.errors():
@@ -57,6 +58,7 @@ async def validation_exception_handler(request, exc: RequestValidationError):
     logger.info(errors)
     return PlainTextResponse(message, status_code=400)
 
+app.add_middleware(ContentLengthMiddleware)
 app.add_middleware(SlowAPIMiddleware)
 
 app.add_middleware(

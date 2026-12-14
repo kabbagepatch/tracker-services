@@ -1,6 +1,6 @@
 # Security and Hardning Notes
 
-Scope: FastAPI + Firebase (Auth + Firestore) + Discogs API backend
+Scope: FastAPI + Firebase (Auth + Firestore) + Discogs API backend + Vue Frontends
 
 ### App Check
 Started with a manual implementation of recaptcha, with an endpoint to check the token from the frontend. The endpoint needed no login and called a paid service and was only called when the frontend called it (during signup workflows). Not great.
@@ -22,6 +22,12 @@ Discogs has its own rate limit of 60 requests per minute shared across the entir
 Added a per-user limit based on the firebase uid. This would remove the need for the app-wide per-IP limit. Added the 10/minute requests to the Discogs-backed routes and 30/minute on some of the heavy read ones. Additionally, added a shared limiter for discogs endpoints plus create vinyl endpoint so we stay under Discogs' own limit between all users.
 
 Also, turns out the app-wide limit was broken anyway due to new incompatibility between `slowapi` and the latest FastAPI. Something about `slowapi` not being able to scan `app.routes` to get each route. So until that's fixed, the individual decorators are good enough.
+
+Decorators are appied bottom up. Individual limits should be placed below shared limits so they get hit first and don't exhause the shared limit if the individual ones are out. Limits were also being counted per-URL and not per-endpoint. Fixing both meant one tester could not easily lock everyone else out of search and adding records.
+
+### Content Limit Checks
+
+The API was vulnerable to crashing by a single huge request from a non-logged in user. Dependencies don't run until the request body has loaded in already. Parsing a massive load can massively increase the load on the API. A middleware was added to reject these first.
 
 ### Image Fetch
 
@@ -74,11 +80,18 @@ Solutions:
 
 **Fix**: Added a `shared_limit` to slowapi's limiter, scoped to the discogs endpoints
 
+#### Guest Upgrades could get stuck
+
+- Firebase was updated first, then the API. A failed API update put the user in an unrecoverable state
+
+**Fix**: Added an `upgrade_guest` call so a guest that signed up but doesn't have their email in the database get their database record updated.
+
 ## Important Lessons
 
 - Request and Response models so the users only get the data they need/are allowed to see
-- Input validation and bounds: lengths, ranges, sizes, formats
+- Input validation and bounds: lengths, ranges, sizes, formats. Also validate the entire body's content length before parsing.
 - Never build URLs from raw user input directly
 - Server-side fetches need allowlists, size caps, redirect protection, resource limits
 - Rate limit by user ID when possible. Be aware of what the "client IP" could be for deployed apps
+- Ensure shared limits get applied **after** individual limits, and limits are applied to the endpoint, not specific URLs.
 - A general exception handler for input validation errors (pydantic otherwise shows implementation details)

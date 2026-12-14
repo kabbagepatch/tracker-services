@@ -6,7 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from firebase_admin import app_check, exceptions
 from firebase_admin.auth import verify_id_token
 
-from dependencies.users import create_user, get_user_data
+from dependencies.users import create_user, get_user_data, upgrade_guest
 
 bearer = HTTPBearer(auto_error=False)
 logger = logging.getLogger(__name__)
@@ -49,6 +49,9 @@ def verify_user(request: Request, token: Annotated[HTTPAuthorizationCredentials 
             email=user.get("email", ""),
             is_guest=is_guest
         )
+
+    if user_data and not user_data.email and not is_guest and user.get("email"):
+        user_data = user_data.model_copy(update=upgrade_guest(user["uid"], user["email"]))
 
     is_exempt_route = bool(route and f"{method} {route.path}" in UNVERIFIED_ROUTES)
     if not is_guest and not is_exempt_route and not user.get("email_verified"):

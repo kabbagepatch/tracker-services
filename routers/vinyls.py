@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from firebase_admin import firestore
-from google.cloud.firestore import SERVER_TIMESTAMP, DocumentReference
+from google.cloud.firestore import SERVER_TIMESTAMP, DocumentReference, Query
 from google.cloud.firestore_v1.base_query import FieldFilter
 from pydantic import BaseModel
 
@@ -43,8 +43,8 @@ def get_vinyl_count(user_id):
     return count[0][0].value
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
-@limiter.limit("20/minute")
 @limiter.shared_limit("50/minute", scope="discogs_group", key_func=lambda: "discogs", cost=2)
+@limiter.limit("10/minute")
 def add_vinyl(request: Request, data: VinylCreate, user: VerifyUserDep, response: Response) -> VinylResponse:
     user_data = user.get("user_data")
     if not user_data:
@@ -112,6 +112,8 @@ def get_user_plays(request: Request, user: VerifyUserDep) -> list[VinylPlayRespo
     play_docs = (
         db().collection(VINYL_PLAYS)
         .where(filter=FieldFilter("user_id", "==", user["uid"]))
+        .order_by("timestamp", direction=Query.DESCENDING)
+        .limit(1000)
         .stream()
     )
 
@@ -181,7 +183,8 @@ def get_owned_vinyl(user_id, vinyl_id) -> tuple[Vinyl, DocumentReference]:
         )
 
 @router.get("/{vinyl_id}")
-def get_vinyl(vinyl_id, user: VerifyUserDep) -> VinylResponse:
+@limiter.limit("50/minute")
+def get_vinyl(request: Request, vinyl_id, user: VerifyUserDep) -> VinylResponse:
     vinyl, _ = get_owned_vinyl(user["uid"], vinyl_id)
 
     return vinyl
@@ -241,12 +244,15 @@ def play_vinyl(request: Request, vinyl_id, data: VinylPlayCreate, user: VerifyUs
     })
 
 @router.get("/{vinyl_id}/plays")
-def get_vinyl_plays(vinyl_id, user: VerifyUserDep) -> VinylPlaysResponse:
+@limiter.limit("50/minute")
+def get_vinyl_plays(request: Request, vinyl_id, user: VerifyUserDep) -> VinylPlaysResponse:
     vinyl, _ = get_owned_vinyl(user["uid"], vinyl_id)
     docs = (
         db().collection(VINYL_PLAYS)
         .where(filter=FieldFilter("user_id", "==", user["uid"]))
         .where(filter=FieldFilter("vinyl_id", "==", vinyl_id))
+        .order_by("timestamp", direction=Query.DESCENDING)
+        .limit(100)
         .stream()
     )
     plays = [{
