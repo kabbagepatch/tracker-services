@@ -10,4 +10,4 @@ client = TestClient(app)
 def test_health():
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == { "message": "We are live!", "version": "0.2.2" }
+    assert response.json() == { "message": "We are live!", "version": "0.2.3" }

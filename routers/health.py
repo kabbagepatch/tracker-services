@@ -4,4 +4,4 @@ router = APIRouter()
 
 @router.get("/health", tags=["health"])
 def health():
-  return { "message": "We are live!", "version": "0.2.2" }
+  return { "message": "We are live!", "version": "0.2.3" }
